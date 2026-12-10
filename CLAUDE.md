@@ -11,8 +11,10 @@ project ids out of committed files.)
 - **M1 done and live** at https://rihus.github.io/wardrobe/ — schema + RLS + bucket,
   magic-link auth, Closet, item detail, Add/Edit item, seed import. The 30 seed items
   are imported into the real database.
-- **Next: M2** — outfit engine (pure TS module + unit tests) and the builder screen.
-- Later: M3 Today/wear log + Cull review; M4 Gaps + wishlist what-if; M5 Trips +
+- **M2 built** — outfit engine + Outfits tab (builder). Save outfit / Wear today not
+  yet tried signed in (see follow-ups).
+- **Next: M3** — Today/wear log + Cull review.
+- Later: M4 Gaps + wishlist what-if; M5 Trips +
   packing list + PWA install polish. Settings export/import JSON (SPEC screen 8) is
   not assigned to a milestone yet; only seed import and sign-out exist.
 
@@ -48,10 +50,16 @@ whole closet is loaded once into React context.
   batched + cached signed URLs (`usePhotoUrl`). `src/lib/image.ts` — client resize
   to 800 px WebP, quality stepped down to stay under ~150 KB (JPEG fallback when
   the browser can't encode WebP; the path then ends `.jpg`).
+- `src/lib/engine.ts` — the outfit engine (pure; `suggest`, `rankOutfits`, `validOutfits`,
+  `pickDistinct`, `candidatesBySlot`). Its header comment lists every interpretation
+  decision; tests in `engine.test.ts` cover each hard rule and the seed closet.
+  `validOutfits(items, {…, includeWishlist: true})` is the hook for M4 reach/what-if.
+- `src/lib/outfits.ts` — save outfit, log wear, undo wear (Supabase writes).
+- `src/screens/Builder.tsx` — Outfits tab; its settings live in the URL query.
 - `src/lib/seed.ts` — re-runnable import of `seed_items.json` (skips names already
   present). Note: the seed file is bundled into the built JS.
-- `src/screens/` — Login, Closet, ItemDetail, ItemForm, Settings. `src/App.tsx`
-  holds routes and the bottom tab bar (Closet / Add / Settings) — add new tabs there.
+- `src/screens/` — Login, Closet, ItemDetail, ItemForm, Builder, Settings. `src/App.tsx`
+  holds routes and the bottom tab bar (Closet / Outfits / Add / Settings) — add new tabs there.
 - `supabase/migrations/20261210000000_wardrobe_init.sql` — the schema.
 
 ## Supabase
@@ -81,34 +89,39 @@ whole closet is loaded once into React context.
   across a multi-day conference was deliberately deferred — ask the user in M2/M5.**
 - Colors are validated in the app only (no DB check), so adding one needs no migration.
 
-## Open questions to raise at the start of M2
+## Outfit engine decisions (M2, 2026-12-10)
 
-The spec leaves these unclear; ask before coding the engine (the user prefers to be
-asked rather than have Claude guess):
+Answered by the user: outerwear skips the formality rule and average (taken off on
+arrival); a sweater can be the top alone or a mid over a shirt, vests and fleeces are
+mids over a shirt; the accent rule counts primary + secondary colors of every item
+(same accent twice = once); occasion ranges use the whole range (±1 beyond each end;
++3 when the rounded average is inside); "formality ≥ 3" means the occasion
+(conference, dinner); shoes outside the brown/black leather families take any belt
+or none; conference prefers a blazer on the first day only (a switch in the builder).
 
-1. **Cold weather vs formality**: rule 7 requires outerwear when `temp_high_f < 50`,
-   but the only outerwear (olive puffer) is formality 1, so rule 1 (±1 of target)
-   makes every conference/dinner outfit invalid in the cold. Exempt outerwear from
-   rule 1? Treat it as "worn over, taken off"?
-2. **Category → slot mapping**: where do `layer` items (fleeces) go — `mid`,
-   `outerwear`, or casual-only? Can a `knit` sweater be the `top` on its own, or only a
-   `mid` over a shirt? A sweater vest is presumably `mid` only.
-3. **Accent rule "visible items"**: does `color_secondary` count (e.g. navy vest with
-   orange secondary)? Does the belt count? Is the shirt "visible" under a mid?
-4. **Occasion targets that are ranges** (dinner 3–4, office 2–3, casual 1–2): which
-   value is "the target" for the ±1 rule and the "+3 if average equals target" score?
-5. **Belt**: there is no belt-loops field; spec default is "required when formality ≥ 3".
-   Is that the occasion target or the outfit's average? Rule 4 leather family for
-   non-leather shoes (sneakers, grey nubuck) — which belt, if any?
-6. Rule 5 "formality ≥ 3": occasion target or the outfit?
-7. "Wear today" on the builder needs the wear log (M3) — the table and trigger
-   already exist, so it can simply insert a row in M2.
+**The user asked Claude to make style calls itself rather than ask** (they're not
+confident about style; the goal is to look good, dates included). Choices made on
+that basis: a `date` occasion (2–3; a date may be a drink or a walk, so the blazer is
+optional — a dressy dinner date is the `dinner` occasion; nothing level 1 except the
+coat and shoes); above 70°F only light knits/layers; a blazer brings a belt; +1 for light/dark
+contrast between the upper half and the bottom; −1 per worn-looking item (condition
+notes) for conference/date/dinner; the 3 suggestions differ in top or bottom. Also
+"+1 per item not worn in 60 days" is scored as "−1 per item worn in the last 60 days"
+(same ranking, no reward for piling on items), and outerwear is only offered when
+cold, rainy or the low is under 50°F. All of it is in the header of `src/lib/engine.ts`.
+
+Still open: how the blazer rule spreads over a multi-day conference in Trips (M5) —
+the builder's first-day switch is the per-day hook.
 
 ## Known small follow-ups
 
 - Deploy workflow uses `actions/*@v4`, which GitHub warns target Node 20 (deprecated);
   bump to the current major versions next time the workflow changes.
 - Build warns the JS chunk is ~510 kB (supabase-js + router); fine for now.
+- M2's Save outfit / Wear today were not exercised against the real database (no
+  sign-in during the session); check them once signed in. Saved outfits aren't shown
+  anywhere yet — M3's Today screen should list them.
 - Verifying signed-in screens without a login: the M1 session mounted screens in a
   throwaway page with a fake `ItemsContext` value built from the seed items, then
-  deleted it. Reuse that trick rather than adding a mock mode to the app.
+  deleted it. Reuse that trick rather than adding a mock mode to the app. If another
+  session's Vite holds port 5173, run a second one with `--port 5174 --bypass-lock`.

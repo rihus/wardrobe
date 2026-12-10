@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { HashRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { ItemsProvider } from './lib/store'
 import { isConfigured, supabase } from './lib/supabase'
+import { Builder } from './screens/Builder'
 import { Closet } from './screens/Closet'
 import { ItemDetail } from './screens/ItemDetail'
 import { ItemForm } from './screens/ItemForm'
@@ -46,6 +47,7 @@ export function App() {
         <div className="app">
           <Routes>
             <Route path="/" element={<Closet />} />
+            <Route path="/outfits" element={<Builder />} />
             <Route path="/add" element={<ItemForm key="add" />} />
             <Route path="/item/:id" element={<ItemDetail />} />
             <Route path="/item/:id/edit" element={<ItemForm />} />
@@ -55,6 +57,9 @@ export function App() {
           <nav className="tabbar">
             <NavLink to="/" end>
               <span aria-hidden>👔</span>Closet
+            </NavLink>
+            <NavLink to="/outfits">
+              <span aria-hidden>✨</span>Outfits
             </NavLink>
             <NavLink to="/add">
               <span aria-hidden>＋</span>Add

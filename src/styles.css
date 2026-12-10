@@ -477,3 +477,119 @@ textarea {
   flex-direction: column;
   gap: 20px;
 }
+
+/* Outfit builder */
+.builder-weather {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+.builder-weather .field > span {
+  margin-bottom: 0;
+}
+.locks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lock-pick {
+  min-height: var(--tap);
+  max-width: 100%;
+  padding: 0 12px;
+  border: 1px dashed var(--muted);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.95rem;
+}
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 16px;
+  border-radius: 12px;
+  background: var(--chip);
+}
+.outfits {
+  list-style: none;
+  margin: 0;
+  padding: 4px 16px 16px;
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 820px) {
+  .outfits {
+    grid-template-columns: repeat(3, 1fr);
+    align-items: start;
+  }
+}
+.outfit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.outfit__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.outfit__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.outfit__item {
+  display: grid;
+  grid-template-columns: 72px 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+.outfit__photo .photo {
+  border-radius: 10px;
+}
+.outfit__photo .photo--empty span {
+  font-size: 0.65rem;
+  padding: 1px 6px;
+}
+.outfit__name {
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+  line-height: 1.25;
+}
+.lock {
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  font-size: 1.05rem;
+  cursor: pointer;
+  opacity: 0.55;
+}
+.lock--on {
+  opacity: 1;
+  background: var(--chip);
+}
+.why ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+}
+.why summary {
+  cursor: pointer;
+}
+.outfit__actions .btn {
+  flex: 1;
+}
