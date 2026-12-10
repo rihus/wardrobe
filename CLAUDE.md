@@ -55,6 +55,12 @@ whole closet is loaded once into React context.
   decision; tests in `engine.test.ts` cover each hard rule and the seed closet.
   `validOutfits(items, {…, includeWishlist: true})` is the hook for M4 reach/what-if.
 - `src/lib/outfits.ts` — save outfit, log wear, undo wear (Supabase writes).
+- `src/lib/guess.ts` — Add-item helpers: color guess from the photo's middle
+  (nearest swatch in Lab), per-type hints + suggested formality/warmth (`TYPE_INFO`).
+  Guesses never overwrite a field the person picked.
+- `src/lib/import.ts` + `src/components/FileImport.tsx` — Settings → "Add items from
+  a file": `items.json` (seed format + optional `"photo": "<file name>"`) chosen
+  together with its photos; photos are resized like any upload.
 - `src/screens/Builder.tsx` — Outfits tab; its settings live in the URL query.
 - `src/lib/seed.ts` — re-runnable import of `seed_items.json` (skips names already
   present). Note: the seed file is bundled into the built JS.
@@ -117,6 +123,19 @@ the recently-worn penalty (−2 last 2 days, −1 3–5 days), a mid layer −1 
 
 Still open: how the blazer rule spreads over a multi-day conference in Trips (M5) —
 the builder's first-day switch is the per-day hook.
+
+## Adding clothes: Claude tags photos (agreed 2026-12-10)
+
+The user is unsure about colors and types, so Claude does the tagging:
+1. The user puts photos in `inbox/` (gitignored — the repo is public; see
+   `inbox/README.txt`). Convert HEIC with `sips -s format jpeg` if needed.
+2. Claude looks at each photo and writes `inbox/items.json` (name, category,
+   subcategory, colors, pattern, formality, warmth, status `keep` unless obviously
+   worn out, notes on fit/condition visible in the photo, `photo` = file name), then
+   tells the user in plain words what it chose, flagging anything uncertain.
+3. The user imports on the Mac: Settings → Add items from a file → select all files
+   in `inbox/`. Afterwards Claude moves the imported photos to `inbox/done/`.
+The in-app helpers (color guess, type hints) cover one-off adds on the phone.
 
 ## Known small follow-ups
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { useNavigate, useParams } from 'react-router-dom'
 import { Chips } from '../components/Chips'
 import { Photo } from '../components/Photo'
+import { CATEGORY_HINTS, guessPhotoColors, typeInfo } from '../lib/guess'
 import { preparePhoto, type PreparedPhoto } from '../lib/image'
 import { useItems } from '../lib/items-context'
 import type { Item, ItemInput } from '../lib/types'
@@ -113,6 +114,28 @@ export function ItemForm() {
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }))
 
+  // Fields the person has chosen themselves; guesses never overwrite these.
+  // Editing an existing item counts every field as chosen.
+  const [touched, setTouched] = useState<ReadonlySet<keyof Draft>>(
+    () => new Set<keyof Draft>(existing ? ['color_primary', 'color_secondary', 'formality', 'warmth'] : []),
+  )
+  const choose = <K extends keyof Draft>(k: K, v: Draft[K]) => {
+    setTouched((t) => new Set(t).add(k))
+    set(k, v)
+  }
+  const [colorGuessed, setColorGuessed] = useState(false)
+
+  const chooseType = (sub: string | null) => {
+    const info = typeInfo(d.category, sub)
+    setD((x) => ({
+      ...x,
+      subcategory: sub,
+      formality: info && !touched.has('formality') ? info.formality : x.formality,
+      warmth: info && !touched.has('warmth') ? info.warmth : x.warmth,
+    }))
+  }
+  const info = typeInfo(d.category, d.subcategory)
+
   const subOptions = useMemo(() => {
     if (!d.category) return []
     const used = items.filter((i) => i.category === d.category).map((i) => i.subcategory)
@@ -132,6 +155,13 @@ export function ItemForm() {
       const p = await preparePhoto(file)
       setPhoto(p)
       setPreview(URL.createObjectURL(p.blob))
+      if (!touched.has('color_primary')) {
+        const g = await guessPhotoColors(p.blob).catch(() => null)
+        if (g) {
+          setD((x) => ({ ...x, color_primary: g.primary, color_secondary: touched.has('color_secondary') ? x.color_secondary : g.secondary }))
+          setColorGuessed(true)
+        }
+      }
     } catch (e) {
       setError(`Couldn't read that photo: ${(e as Error).message}`)
     } finally {
@@ -248,20 +278,31 @@ export function ItemForm() {
             value={d.category}
             onChange={(v) => setD((x) => ({ ...x, category: v, subcategory: v === x.category ? x.subcategory : null }))}
           />
+          {d.category && <p className="hint">{CATEGORY_HINTS[d.category]}</p>}
         </Field>
 
         {d.category && (
           <Field label="Type">
-            <Chips options={subOptions} value={d.subcategory} allowClear onChange={(v) => set('subcategory', v)} onAddNew={(t) => set('subcategory', t.toLowerCase())} />
+            <Chips options={subOptions} value={d.subcategory} allowClear onChange={chooseType} onAddNew={(t) => chooseType(t.toLowerCase())} />
+            {info && <p className="hint">{info.hint}</p>}
           </Field>
         )}
 
         <Field label="Main color" required>
-          <Chips options={colorOptions} value={d.color_primary} onChange={(v) => set('color_primary', v)} />
+          <Chips
+            options={colorOptions}
+            value={d.color_primary}
+            onChange={(v) => {
+              setColorGuessed(false)
+              choose('color_primary', v)
+            }}
+          />
+          {colorGuessed && <p className="hint">Picked from the photo: check it matches, and tap another color if not.</p>}
         </Field>
 
         <Field label="Second color">
-          <Chips options={colorOptions} value={d.color_secondary} allowClear onChange={(v) => set('color_secondary', v)} />
+          <Chips options={colorOptions} value={d.color_secondary} allowClear onChange={(v) => choose('color_secondary', v)} />
+          <p className="hint">Only for a clear second color: trim, stripes, a check. Leave empty for one-color items.</p>
         </Field>
 
         <Field label="Pattern" required>
@@ -269,11 +310,16 @@ export function ItemForm() {
         </Field>
 
         <Field label="Formality" required>
-          <Chips options={FORMALITIES.map((f) => ({ value: f, label: `${f} · ${FORMALITY_LABELS[f]}` }))} value={d.formality} onChange={(v) => set('formality', v)} />
+          <Chips options={FORMALITIES.map((f) => ({ value: f, label: `${f} · ${FORMALITY_LABELS[f]}` }))} value={d.formality} onChange={(v) => choose('formality', v)} />
+          {info && !touched.has('formality') && (
+            <p className="hint">
+              Usual for {d.subcategory}: {info.formality} · {FORMALITY_LABELS[info.formality]}
+            </p>
+          )}
         </Field>
 
         <Field label="Warmth" required>
-          <Chips options={WARMTHS.map((w) => ({ value: w, label: cap(w) }))} value={d.warmth} onChange={(v) => set('warmth', v)} />
+          <Chips options={WARMTHS.map((w) => ({ value: w, label: cap(w) }))} value={d.warmth} onChange={(v) => choose('warmth', v)} />
         </Field>
 
         <Field label="Status">

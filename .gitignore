@@ -27,3 +27,6 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Photos waiting to be tagged by Claude (personal; never committed)
+/inbox/

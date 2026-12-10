@@ -1,4 +1,5 @@
 import type { Session } from '@supabase/supabase-js'
+import { FileImport } from '../components/FileImport'
 import { SeedImport } from '../components/SeedImport'
 import { useItems } from '../lib/items-context'
 import { supabase } from '../lib/supabase'
@@ -16,6 +17,13 @@ export function Settings({ session }: { session: Session }) {
           <br />
           <span className="muted">{items.length} items in the database</span>
         </p>
+
+        <h2>Add items from a file</h2>
+        <p className="muted">
+          For clothes Claude tagged from your photos: choose <code>items.json</code> and the photos together (select them all in the folder). Each item is
+          added with its photo; names already in your closet are skipped.
+        </p>
+        <FileImport />
 
         <h2>Starter items</h2>
         <p className="muted">
