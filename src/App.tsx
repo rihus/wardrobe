@@ -1,14 +1,17 @@
 import type { Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
-import { HashRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { CLOSET_PATHS, OUTFIT_PATHS } from './lib/labels'
 import { ItemsProvider } from './lib/store'
 import { isConfigured, supabase } from './lib/supabase'
 import { Builder } from './screens/Builder'
 import { Closet } from './screens/Closet'
+import { Cull } from './screens/Cull'
 import { ItemDetail } from './screens/ItemDetail'
 import { ItemForm } from './screens/ItemForm'
 import { Login } from './screens/Login'
 import { Settings } from './screens/Settings'
+import { Today } from './screens/Today'
 
 function useSession() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -44,32 +47,52 @@ export function App() {
   return (
     <ItemsProvider userId={session.user.id}>
       <HashRouter>
-        <div className="app">
-          <Routes>
-            <Route path="/" element={<Closet />} />
-            <Route path="/outfits" element={<Builder />} />
-            <Route path="/add" element={<ItemForm key="add" />} />
-            <Route path="/item/:id" element={<ItemDetail />} />
-            <Route path="/item/:id/edit" element={<ItemForm />} />
-            <Route path="/settings" element={<Settings session={session} />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-          <nav className="tabbar">
-            <NavLink to="/" end>
-              <span aria-hidden>👔</span>Closet
-            </NavLink>
-            <NavLink to="/outfits">
-              <span aria-hidden>✨</span>Outfits
-            </NavLink>
-            <NavLink to="/add">
-              <span aria-hidden>＋</span>Add
-            </NavLink>
-            <NavLink to="/settings">
-              <span aria-hidden>⚙︎</span>Settings
-            </NavLink>
-          </nav>
-        </div>
+        <AppRoutes session={session} />
       </HashRouter>
     </ItemsProvider>
+  )
+}
+
+function TabBar() {
+  const { pathname } = useLocation()
+  // A tab stays lit on its sub-screens (Closet → Cull, Gaps, an item; Outfits → Today, Trips).
+  const closet = CLOSET_PATHS.includes(pathname) || (pathname.startsWith('/item/') && !pathname.endsWith('/edit'))
+  const outfits = OUTFIT_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+  const cls = (on: boolean) => ({ isActive }: { isActive: boolean }) => (on || isActive ? 'active' : undefined)
+  return (
+    <nav className="tabbar">
+      <NavLink to="/" end className={cls(closet)}>
+        <span aria-hidden>👔</span>Closet
+      </NavLink>
+      <NavLink to="/outfits" className={cls(outfits)}>
+        <span aria-hidden>✨</span>Outfits
+      </NavLink>
+      <NavLink to="/add" className={cls(false)}>
+        <span aria-hidden>＋</span>Add
+      </NavLink>
+      <NavLink to="/settings" className={cls(false)}>
+        <span aria-hidden>⚙︎</span>Settings
+      </NavLink>
+    </nav>
+  )
+}
+
+/** Routes and the tab bar (signed in). Exported so screens can be tried without a login. */
+export function AppRoutes({ session }: { session: Session }) {
+  return (
+    <div className="app">
+      <Routes>
+        <Route path="/" element={<Closet />} />
+        <Route path="/cull" element={<Cull />} />
+        <Route path="/outfits" element={<Builder />} />
+        <Route path="/today" element={<Today />} />
+        <Route path="/add" element={<ItemForm key="add" />} />
+        <Route path="/item/:id" element={<ItemDetail />} />
+        <Route path="/item/:id/edit" element={<ItemForm />} />
+        <Route path="/settings" element={<Settings session={session} />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <TabBar />
+    </div>
   )
 }

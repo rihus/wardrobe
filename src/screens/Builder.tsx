@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Chips } from '../components/Chips'
 import { Photo } from '../components/Photo'
+import { SubNav } from '../components/SubNav'
 import {
   OCCASIONS,
   OCCASION_INFO,
@@ -18,35 +19,28 @@ import {
   type Outfit,
 } from '../lib/engine'
 import { useItems } from '../lib/items-context'
+import { OCCASION_SHORT, outfitName } from '../lib/labels'
+import { readPrefs, writePrefs } from '../lib/prefs'
 import { deleteWear, logWear, saveOutfit } from '../lib/outfits'
 import type { Item } from '../lib/types'
 import { CATEGORIES, CATEGORY_LABELS } from '../lib/vocab'
 
-const OCCASION_SHORT: Record<Occasion, string> = {
-  conference: 'Conference',
-  date: 'Date',
-  dinner: 'Dinner',
-  office: 'Office',
-  casual: 'Casual',
-  travel: 'Travel',
-}
-
 const num = (v: string | null, d: number) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d)
 
-const defaultName = (o: Outfit<Item>, occasion: Occasion) => {
-  const main = o.slots.jacket ?? o.slots.mid ?? o.slots.top
-  return `${OCCASION_SHORT[occasion]}: ${[main, o.slots.bottom].map((i) => i?.name).join(' + ')}`
-}
+const defaultName = (o: Outfit<Item>, occasion: Occasion) => outfitName(o.slots, occasion)
 
 export function Builder() {
   const { items, loading, reload } = useItems()
   const [params, setParams] = useSearchParams()
 
-  // Builder settings live in the URL, so they survive a trip to an item and back.
-  const occasion = (OCCASIONS as readonly string[]).includes(params.get('occ') ?? '') ? (params.get('occ') as Occasion) : 'office'
-  const tempHighF = num(params.get('hi'), 60)
-  const tempLowF = num(params.get('lo'), 45)
-  const rain = params.get('rain') === '1'
+  // Builder settings live in the URL, so they survive a trip to an item and back;
+  // the last ones used are also kept on the device (Today starts from them).
+  const [prefs] = useState(readPrefs)
+  const occasion = (OCCASIONS as readonly string[]).includes(params.get('occ') ?? '') ? (params.get('occ') as Occasion) : prefs.occasion
+  const tempHighF = num(params.get('hi'), prefs.tempHighF)
+  const tempLowF = num(params.get('lo'), prefs.tempLowF)
+  const rain = params.has('rain') ? params.get('rain') === '1' : prefs.rain
+  useEffect(() => writePrefs({ occasion, tempHighF, tempLowF, rain }), [occasion, tempHighF, tempLowF, rain])
   const firstDay = params.get('d1') !== '0'
   const locked = useMemo(() => (params.get('lock') ?? '').split(',').filter(Boolean), [params])
 
@@ -142,6 +136,7 @@ export function Builder() {
           Shuffle
         </button>
       </header>
+      <SubNav group="outfits" />
 
       <section className="filters">
         <Chips
@@ -161,7 +156,7 @@ export function Builder() {
             <input type="number" inputMode="numeric" value={tempLowF} onChange={(e) => set({ lo: e.target.value })} />
           </label>
           <label className="toggle">
-            <input type="checkbox" checked={rain} onChange={(e) => set({ rain: e.target.checked ? '1' : null })} />
+            <input type="checkbox" checked={rain} onChange={(e) => set({ rain: e.target.checked ? '1' : '0' })} />
             <span>Rain</span>
           </label>
         </div>

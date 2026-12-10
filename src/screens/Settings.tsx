@@ -21,7 +21,7 @@ export function Settings({ session }: { session: Session }) {
         <h2>Add items from a file</h2>
         <p className="muted">
           For clothes Claude tagged from your photos: choose <code>items.json</code> and the photos together (select them all in the folder). Each item is
-          added with its photo; names already in your closet are skipped.
+          added with its photo. A name already in your closet is not added twice, but if that item has no photo yet, it gets this one.
         </p>
         <FileImport />
 

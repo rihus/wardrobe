@@ -5,7 +5,7 @@ import { useItems } from '../lib/items-context'
 
 /** Settings → "Add items from a file": items.json plus its photos, chosen together. */
 export function FileImport() {
-  const { items, createItem } = useItems()
+  const { items, createItem, updateItem } = useItems()
   const [files, setFiles] = useState<Map<string, File>>(new Map())
   const [plan, setPlan] = useState<ImportPlan | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -35,6 +35,19 @@ export function FileImport() {
     if (!plan) return
     const failed: string[] = []
     let added = 0
+    let photos = 0
+    for (const [n, { id, name, photo }] of plan.photoOnly.entries()) {
+      setBusy(`Adding photo ${n + 1} of ${plan.photoOnly.length}…`)
+      try {
+        const file = files.get(photo)
+        if (file) {
+          await updateItem(id, {}, await preparePhoto(file))
+          photos++
+        }
+      } catch (e) {
+        failed.push(`${name} (${(e as Error).message})`)
+      }
+    }
     for (const [n, { input, photo }] of plan.toAdd.entries()) {
       setBusy(`Adding ${n + 1} of ${plan.toAdd.length}…`)
       try {
@@ -47,7 +60,10 @@ export function FileImport() {
     }
     setBusy(null)
     setPlan(null)
-    setMsg(`Added ${added} item${added === 1 ? '' : 's'}.${failed.length ? ` Failed: ${failed.join('; ')}.` : ''}`)
+    setMsg(
+      `Added ${added} item${added === 1 ? '' : 's'}${photos ? `; photo added to ${photos} existing item${photos === 1 ? '' : 's'}` : ''}.` +
+        (failed.length ? ` Failed: ${failed.join('; ')}.` : ''),
+    )
   }
 
   const withPhoto = plan?.toAdd.filter((x) => x.photo).length ?? 0
@@ -63,14 +79,21 @@ export function FileImport() {
           <p>
             {plan.toAdd.length} new item{plan.toAdd.length === 1 ? '' : 's'}
             {plan.toAdd.length > 0 && ` (${withPhoto} with a photo)`}
+            {plan.photoOnly.length > 0 && `; ${plan.photoOnly.length} item${plan.photoOnly.length === 1 ? '' : 's'} already in your closet will get a photo`}
             {plan.skipped.length > 0 && `; ${plan.skipped.length} already in your closet, skipped`}.
           </p>
           {plan.missingPhotos.length > 0 && <p className="error">Photos not among the chosen files: {plan.missingPhotos.join(', ')}</p>}
           {plan.invalid.length > 0 && (
             <p className="error">Can't add: {plan.invalid.map((i) => `${i.name} (${i.errors.join('; ')})`).join(', ')}</p>
           )}
-          <button className="btn btn--primary" disabled={!!busy || !plan.toAdd.length} onClick={() => void run()}>
-            {busy ?? `Add ${plan.toAdd.length} item${plan.toAdd.length === 1 ? '' : 's'}`}
+          <button className="btn btn--primary" disabled={!!busy || !(plan.toAdd.length + plan.photoOnly.length)} onClick={() => void run()}>
+            {busy ??
+              `Add ${[
+                plan.toAdd.length && `${plan.toAdd.length} item${plan.toAdd.length === 1 ? '' : 's'}`,
+                plan.photoOnly.length && `${plan.photoOnly.length} photo${plan.photoOnly.length === 1 ? '' : 's'}`,
+              ]
+                .filter(Boolean)
+                .join(' + ')}`}
           </button>
         </div>
       )}

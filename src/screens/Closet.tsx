@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Chips, type ChipOption } from '../components/Chips'
 import { Photo } from '../components/Photo'
 import { SeedImport } from '../components/SeedImport'
+import { SubNav } from '../components/SubNav'
 import { useItems } from '../lib/items-context'
 import type { Item } from '../lib/types'
 import {
@@ -81,6 +82,7 @@ export function Closet() {
           Filters{extraFilters ? ` (${extraFilters})` : ''}
         </button>
       </header>
+      <SubNav group="closet" />
 
       {error && (
         <p className="error pad">
