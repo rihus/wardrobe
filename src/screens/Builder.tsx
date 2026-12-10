@@ -71,10 +71,10 @@ export function Builder() {
   const ctxKey = JSON.stringify(ctx)
   const [seen, setSeen] = useState<{ ctxKey: string; keys: Set<string> }>({ ctxKey, keys: new Set() })
   const seenKeys = useMemo(() => (seen.ctxKey === ctxKey ? seen.keys : new Set<string>()), [seen, ctxKey])
-  const shown = useMemo(() => pickDistinct(ranked, 3, seenKeys), [ranked, seenKeys])
+  const shown = useMemo(() => pickDistinct(ranked, 3, seenKeys, locked), [ranked, seenKeys, locked])
   const shuffle = () => {
     const keys = new Set([...seenKeys, ...shown.map((o) => o.key)])
-    setSeen({ ctxKey, keys: pickDistinct(ranked, 1, keys).length ? keys : new Set() })
+    setSeen({ ctxKey, keys: pickDistinct(ranked, 1, keys, locked).length ? keys : new Set() })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -199,6 +199,9 @@ export function Builder() {
             })}
           </select>
         </div>
+        {!lockedItems.length && (
+          <p className="muted small">Tip: tap 🔓 on an item, say the pants you're wearing again, to keep it and see other shirts with it.</p>
+        )}
       </section>
 
       {worn && (

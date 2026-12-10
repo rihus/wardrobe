@@ -106,9 +106,14 @@ optional — a dressy dinner date is the `dinner` occasion; nothing level 1 exce
 coat and shoes); above 70°F only light knits/layers; a blazer brings a belt; +1 for light/dark
 contrast between the upper half and the bottom; −1 per worn-looking item (condition
 notes) for conference/date/dinner; the 3 suggestions differ in top or bottom. Also
-"+1 per item not worn in 60 days" is scored as "−1 per item worn in the last 60 days"
-(same ranking, no reward for piling on items), and outerwear is only offered when
-cold, rainy or the low is under 50°F. All of it is in the header of `src/lib/engine.ts`.
+outerwear is only offered when cold, rainy or the low is under 50°F.
+
+**Re-wearing (changed with the user after M2 went live):** they re-wear pants etc.
+and have neither the clothes nor the laundry for a 60-day cycle. Only the top gets
+the recently-worn penalty (−2 last 2 days, −1 3–5 days), a mid layer −1 for the last
+2 days; bottoms, shoes, belts, jackets and coats are re-worn freely; the spec's
+60-day "forgotten piece" bonus is dropped. Locked items don't count toward the
+"share at most 2 items" rule, so locking the pants gives three different shirts. All of it is in the header of `src/lib/engine.ts`.
 
 Still open: how the blazer rule spreads over a multi-day conference in Trips (M5) —
 the builder's first-day switch is the per-day hook.

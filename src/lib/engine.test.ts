@@ -322,13 +322,25 @@ describe('scoring', () => {
     expect(top(ctx({ firstDay: false })).slots.jacket).toBeUndefined()
   })
 
-  it('recently worn items cost points', () => {
+  it('a recently worn top costs points', () => {
     const worn = mk({ name: 'worn shirt', category: 'shirt', color_primary: 'light grey', last_worn_at: '2026-12-09' })
     const four = mk({ name: 'four-days shirt', category: 'shirt', color_primary: 'light grey', last_worn_at: '2026-12-06' })
-    const os = rankOutfits([...BASE, worn, four], ctx())
+    const old = mk({ name: 'old shirt', category: 'shirt', color_primary: 'light grey', last_worn_at: '2026-11-20' })
+    const os = rankOutfits([...BASE, worn, four, old], ctx())
     const by = (name: string) => os.find((o) => o.slots.top?.name === name)!
-    expect(by('white shirt').score - by('worn shirt').score).toBe(3) // −2 recent, −1 within 60 days
-    expect(by('white shirt').score - by('four-days shirt').score).toBe(2)
+    expect(by('white shirt').score - by('worn shirt').score).toBe(2)
+    expect(by('white shirt').score - by('four-days shirt').score).toBe(1)
+    expect(by('white shirt').score - by('old shirt').score).toBe(0) // no 60-day cycle
+  })
+
+  it('pants, shoes and belts can be re-worn without losing points; a layer only the next day or two', () => {
+    const yesterday = '2026-12-09'
+    const items = [shirt, { ...pants, last_worn_at: yesterday }, { ...brownShoes, last_worn_at: yesterday }, { ...brownBelt, last_worn_at: yesterday }]
+    const [o] = rankOutfits(items, ctx())
+    expect(o.parts.some((p) => p.points < 0)).toBe(false)
+    const vest = mk({ name: 'vest', category: 'knit', subcategory: 'sweater vest', color_primary: 'grey', last_worn_at: yesterday })
+    const withVest = rankOutfits([...BASE, vest], ctx({ locked: ['vest'] }))[0]
+    expect(withVest.parts.find((p) => p.label.startsWith('Layer worn'))?.points).toBe(-1)
   })
 
   it('does not reward extra items for their own sake', () => {
@@ -366,6 +378,14 @@ describe('pickDistinct', () => {
     for (const a of three) for (const b of three) if (a !== b) expect(a.slots.top !== b.slots.top || a.slots.bottom !== b.slots.bottom).toBe(true)
     const next = pickDistinct(ranked, 3, new Set(three.map((o) => o.key)))
     expect(next.some((o) => three.some((t) => t.key === o.key))).toBe(false)
+  })
+
+  it('with the pants locked, gives the same pants with different shirts', () => {
+    const extra = ['light blue', 'pink', 'cream'].map((c) => mk({ name: `${c} shirt`, category: 'shirt', color_primary: c as EngineItem['color_primary'] }))
+    const os = suggest([...BASE, ...extra], ctx({ locked: ['grey pants'] }))
+    expect(os).toHaveLength(3)
+    expect(new Set(os.map((o) => o.slots.top?.name)).size).toBe(3)
+    expect(os.every((o) => o.slots.bottom?.name === 'grey pants')).toBe(true)
   })
 })
 

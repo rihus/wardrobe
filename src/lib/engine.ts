@@ -23,9 +23,13 @@
 // - Outerwear is only offered when it is needed (high < 50°F) or may be wanted
 //   (rain, or a low below 50°F), unless locked; otherwise every mild-day outfit
 //   could carry the puffer.
-// - The spec's "+1 per item not worn in 60 days" is scored as "−1 per item worn
-//   in the last 60 days". For outfits with the same number of items this ranks
-//   identically, but it doesn't reward adding extra items just to collect points.
+// - Recently worn (changed with the user: pants, shoes etc. get re-worn, and there
+//   aren't enough clothes or laundry days for a 60-day cycle): only the top gets
+//   the spec's −2 (worn in the last 2 days) / −1 (3–5 days ago); a mid layer, worn
+//   over a shirt, gets −1 for the last 2 days; bottoms, shoes, belts, jackets and
+//   coats are re-worn freely. The spec's "+1 per item not worn in 60 days" is dropped.
+// - "No two outfits share more than 2 items" doesn't count locked items, so
+//   locking today's pants gives three different shirts with them.
 // - A blazer for "casual" (blazer: no) is left out unless locked.
 //
 // Style touches added after the user asked the app to carry the taste (look good,
@@ -343,20 +347,17 @@ export function scoreOutfit(o: Partial7<EngineItem>, ctx: Context): ScorePart[] 
   // Rule 8: outerwear preferred in rain.
   if (ctx.rain && o.outerwear) parts.push({ label: 'Coat for the rain', points: 1 })
 
-  let veryRecent = 0
-  let recent = 0
-  let lately = 0
-  for (const i of items) {
-    if (!i.last_worn_at) continue
+  // Recently worn: only what touches skin (the top) and the layer over it count.
+  const ago = (i: EngineItem | undefined) => {
+    if (!i?.last_worn_at) return null
     const d = daysBetween(i.last_worn_at, ctx.today)
-    if (d < 0) continue
-    if (d <= 2) veryRecent++
-    else if (d <= 5) recent++
-    if (d <= 60) lately++
+    return d < 0 ? null : d
   }
-  if (veryRecent) parts.push({ label: `${veryRecent} worn in the last 2 days`, points: -2 * veryRecent })
-  if (recent) parts.push({ label: `${recent} worn 3–5 days ago`, points: -recent })
-  if (lately) parts.push({ label: `${lately} worn in the last 60 days`, points: -lately })
+  const top = ago(o.top)
+  if (top !== null && top <= 2) parts.push({ label: 'Top worn in the last 2 days', points: -2 })
+  else if (top !== null && top <= 5) parts.push({ label: 'Top worn 3–5 days ago', points: -1 })
+  const mid = ago(o.mid)
+  if (mid !== null && mid <= 2) parts.push({ label: 'Layer worn in the last 2 days', points: -1 })
 
   return parts
 }
@@ -416,22 +417,28 @@ export function rankOutfits<T extends EngineItem>(items: readonly T[], ctx: Cont
   return validOutfits(items, ctx).sort((a, b) => b.score - a.score || a.items.length - b.items.length || a.key.localeCompare(b.key))
 }
 
-const shared = (a: Outfit, b: Outfit) => {
-  const ids = new Set(a.items.map((i) => i.id))
-  return b.items.filter((i) => ids.has(i.id)).length
-}
-
-const sameBase = (a: Outfit, b: Outfit) => a.slots.top === b.slots.top && a.slots.bottom === b.slots.bottom
-
 /**
  * Walks a ranked list and keeps outfits that share at most 2 items with each one
- * already kept, and differ from each in top or bottom.
+ * already kept, and differ from each in top or bottom. Locked items don't count
+ * as shared (every outfit has them), and a locked top or bottom isn't compared.
  */
 export function pickDistinct<T extends EngineItem>(
   ranked: readonly Outfit<T>[],
   n = 3,
   skip: ReadonlySet<string> = new Set(),
+  locked: readonly string[] = [],
 ): Outfit<T>[] {
+  const lock = new Set(locked)
+  const shared = (a: Outfit<T>, b: Outfit<T>) => {
+    const ids = new Set(a.items.map((i) => i.id))
+    return b.items.filter((i) => ids.has(i.id) && !lock.has(i.id)).length
+  }
+  const free = (['top', 'bottom'] as const).filter((s) => {
+    const i = ranked[0]?.slots[s]
+    return !(i && lock.has(i.id))
+  })
+  const sameBase = (a: Outfit<T>, b: Outfit<T>) => free.length > 0 && free.every((s) => a.slots[s] === b.slots[s])
+
   const picked: Outfit<T>[] = []
   for (const o of ranked) {
     if (picked.length >= n) break
@@ -443,7 +450,7 @@ export function pickDistinct<T extends EngineItem>(
 
 /** The spec's entry point: the top 3 distinct outfits for this context. */
 export function suggest<T extends EngineItem>(items: readonly T[], ctx: Context): Outfit<T>[] {
-  return pickDistinct(rankOutfits(items, ctx), 3)
+  return pickDistinct(rankOutfits(items, ctx), 3, new Set(), ctx.locked)
 }
 
 /** When there are no outfits: which required slots have nothing left after the per-item rules. */
