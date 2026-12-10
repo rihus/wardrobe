@@ -11,12 +11,48 @@ project ids out of committed files.)
 - **M1 done and live** at https://rihus.github.io/wardrobe/ — schema + RLS + bucket,
   magic-link auth, Closet, item detail, Add/Edit item, seed import. The 30 seed items
   are imported into the real database.
-- **M2 built** — outfit engine + Outfits tab (builder). Save outfit / Wear today not
-  yet tried signed in (see follow-ups).
-- **Next: M3** — Today/wear log + Cull review.
+- **M2 done and live** — outfit engine + Outfits tab (builder), then (same day) the
+  re-wear change and the adding-clothes helpers: photo color guess, type hints,
+  Settings → "Add items from a file", and the `inbox/` tagging workflow. Save outfit /
+  Wear today not yet tried signed in (see follow-ups).
+- **Next: M3** — Today/wear log + Cull review. See "Start of the next session" below.
 - Later: M4 Gaps + wishlist what-if; M5 Trips +
   packing list + PWA install polish. Settings export/import JSON (SPEC screen 8) is
   not assigned to a milestone yet; only seed import and sign-out exist.
+
+## Start of the next session (handover written 2026-12-10)
+
+1. **The user is cataloguing their whole closet now** (photos into `inbox/`, see
+   "Adding clothes" below), and may open the session with "tag the photos in the
+   inbox". Shopping help is **on hold** until the catalog is complete.
+2. **Gap to fix first:** many of those photos will be of the 30 items already in the
+   database (none has a photo). `planItemsImport` skips names already in the closet,
+   so it can't attach them. Make the import attach the photo to an existing item with
+   the same name when that item has no photo yet (and report it as "photo added"),
+   then tag such photos with the item's exact existing name. Add tests.
+3. Check Save outfit / Wear today signed in (the user can do it, or Claude in the
+   browser pane if the user signs in there).
+4. Then M3. Suggested shape (non-style choices; confirm briefly with the user):
+   - **Today** tab: date defaults to today (allow yesterday); log in one tap from
+     today's suggestions (reuse the builder's engine/settings) or a saved outfit, or
+     tick items by hand; list recent log entries with delete. Needs a loader for
+     saved outfits (`wardrobe_outfits` + `wardrobe_outfit_items`); writes already
+     exist in `src/lib/outfits.ts`. Reload items after a write (the trigger updates
+     `wear_count` / `last_worn_at`).
+   - **Cull review**: one item at a time, big photo, Keep / Tailor / Donate / Skip,
+     showing `wear_count` and `last_worn_at`. Queue: `undecided` first, then the rest
+     of the closet least-worn first; Skip moves on without changing anything.
+   - Where to put Cull in the UI (a tab, or a button in Closet) is open; the tab bar
+     already has 4 tabs, so Today as a tab + Cull from Closet is a sensible default.
+
+**Wishlist snapshot for later (M4 / shopping):** engine what-if on the seed closet
+(60°F and 40°F, all occasions) — navy blazer adds the most (+50% dressy outfits),
+then mid-grey wool trousers / navy chinos (+28%), dark brown chukkas (+22%), light
+blue oxford (+17%). Recommendation given: navy blazer first, and ask a tailor first
+whether the charcoal peak-lapel jacket's back can be let out (cheapest second
+jacket). Redo this after the full catalog. To find good, cheaper options Claude
+needs the user's country, sizes, budget and store preferences — ask; don't record
+them in this public repo.
 
 ## Commands
 
@@ -91,8 +127,8 @@ whole closet is loaded once into React context.
 - Subcategory and brand: chips from presets + values already used, plus a "+ new"
   chip to type a new one. All other tags are fixed chips; only name and notes are free text.
 - Multi-day events: a conference can last 5 days. Trips store one `days` entry per
-  day, any length. **How the blazer rule ("preferred day 1, optional after") applies
-  across a multi-day conference was deliberately deferred — ask the user in M2/M5.**
+  day, any length. The builder has a per-day "first day" switch; how Trips (M5) sets
+  it across a multi-day conference is still to decide (style call: Claude decides).
 - Colors are validated in the app only (no DB check), so adding one needs no migration.
 
 ## Outfit engine decisions (M2, 2026-12-10)
@@ -119,10 +155,12 @@ and have neither the clothes nor the laundry for a 60-day cycle. Only the top ge
 the recently-worn penalty (−2 last 2 days, −1 3–5 days), a mid layer −1 for the last
 2 days; bottoms, shoes, belts, jackets and coats are re-worn freely; the spec's
 60-day "forgotten piece" bonus is dropped. Locked items don't count toward the
-"share at most 2 items" rule, so locking the pants gives three different shirts. All of it is in the header of `src/lib/engine.ts`.
+"share at most 2 items" rule, so locking the pants gives three different shirts.
+All of it is in the header of `src/lib/engine.ts`.
 
-Still open: how the blazer rule spreads over a multi-day conference in Trips (M5) —
-the builder's first-day switch is the per-day hook.
+**Working style:** the user wants Claude to make style and buying judgments itself
+(what pairs well, which purchase helps most) and to explain them simply; ask only
+about non-style things (data, money, sizes, deploys, scope).
 
 ## Adding clothes: Claude tags photos (agreed 2026-12-10)
 
