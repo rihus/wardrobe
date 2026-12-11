@@ -13,6 +13,7 @@ import { ItemForm } from './screens/ItemForm'
 import { Login } from './screens/Login'
 import { Settings } from './screens/Settings'
 import { Today } from './screens/Today'
+import { TripEdit, TripList } from './screens/Trips'
 
 function useSession() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -88,6 +89,8 @@ export function AppRoutes({ session }: { session: Session }) {
         <Route path="/gaps" element={<Gaps />} />
         <Route path="/outfits" element={<Builder />} />
         <Route path="/today" element={<Today />} />
+        <Route path="/trips" element={<TripList />} />
+        <Route path="/trips/:id" element={<TripEdit key="trip" />} />
         <Route path="/add" element={<ItemForm key="add" />} />
         <Route path="/item/:id" element={<ItemDetail />} />
         <Route path="/item/:id/edit" element={<ItemForm />} />

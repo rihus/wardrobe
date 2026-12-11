@@ -50,6 +50,8 @@
 //   creased…) on the occasions where first impressions count.
 // - +1 for a smart coat (an overcoat or trench, formality 3+) over a
 //   conference or dinner outfit: a puffer over a blazer reads casual.
+// - Trips: +1 per item already packed for an earlier day (not the top), so a
+//   trip needs fewer clothes.
 
 import type { Item } from './types'
 import { NEUTRALS, type Color } from './vocab'
@@ -114,6 +116,8 @@ export interface Context {
   today: string
   /** What-if mode (Gaps screen): also use wishlist items. */
   includeWishlist?: boolean
+  /** Trips: items already packed for earlier days; each one reused (apart from the top) earns +1. */
+  packed?: ReadonlySet<string>
 }
 
 export interface ScorePart {
@@ -362,6 +366,12 @@ export function scoreOutfit(o: Partial7<EngineItem>, ctx: Context): ScorePart[] 
   const mid = ago(o.mid)
   if (mid !== null && mid <= 2) parts.push({ label: 'Layer worn in the last 2 days', points: -1 })
 
+  // Trips: reuse what is already in the bag (a fresh top each day is fine).
+  if (ctx.packed?.size) {
+    const n = items.filter((i) => i !== o.top && ctx.packed!.has(i.id)).length
+    if (n) parts.push({ label: `${n} already packed`, points: n })
+  }
+
   return parts
 }
 
@@ -490,7 +500,9 @@ function upperBound(cur: Partial7<EngineItem>, order: readonly Slot[], k: number
   if (ctx.rain) b += done('outerwear') ? (cur.outerwear ? 1 : 0) : c.bySlot.outerwear.length ? 1 : 0
   if (OCCASION_INFO[ctx.occasion].min >= 3)
     b += done('outerwear') ? (cur.outerwear && cur.outerwear.formality >= 3 ? 1 : 0) : c.bySlot.outerwear.some((i) => i.formality >= 3) ? 1 : 0
-  for (const p of scoreOutfit(cur, ctx)) if (p.points < 0) b += p.points
+  for (const p of scoreOutfit(cur, ctx)) if (p.points < 0 || p.label.endsWith('already packed')) b += p.points
+  // Trips: each open slot may still add a packed item.
+  if (ctx.packed?.size) for (const s of order.slice(k)) if (c.bySlot[s].some((i) => ctx.packed!.has(i.id))) b += 1
   return b
 }
 

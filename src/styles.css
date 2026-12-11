@@ -934,3 +934,86 @@ h3 {
 .cull__reach {
   gap: 4px;
 }
+
+/* Trips */
+.triprow {
+  color: inherit;
+  text-decoration: none;
+  gap: 2px;
+}
+.trip-dates,
+.trip-city {
+  flex-wrap: nowrap;
+  align-items: end;
+}
+.trip-dates .field,
+.trip-city .field {
+  flex: 1;
+  min-width: 0;
+}
+.days {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.day__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.day__head select,
+.day__weather input {
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  padding: 0 8px;
+}
+.day__weather {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.day__weather label:not(.toggle) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.day__weather input[type='number'] {
+  width: 4.2em;
+}
+.packlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.packrow {
+  display: grid;
+  grid-template-columns: 28px 44px 1fr;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  cursor: pointer;
+}
+.packrow input {
+  width: 22px;
+  height: 22px;
+}
+.packrow .photo {
+  border-radius: 8px;
+}
+.packrow .photo--empty span {
+  display: none;
+}
+.packrow__name--done {
+  color: var(--muted);
+  text-decoration: line-through;
+}

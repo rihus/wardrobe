@@ -20,7 +20,7 @@ export function SubNav({ group }: { group: keyof typeof GROUPS }) {
   return (
     <nav className="subnav">
       {GROUPS[group].map(([to, label]) => (
-        <NavLink key={to} to={to} end className={({ isActive }) => (isActive ? 'subnav__on' : undefined)}>
+        <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'subnav__on' : undefined)}>
           {label}
         </NavLink>
       ))}

@@ -1,4 +1,5 @@
 import type { Session } from '@supabase/supabase-js'
+import { BackupPanel } from '../components/BackupPanel'
 import { FileImport } from '../components/FileImport'
 import { SeedImport } from '../components/SeedImport'
 import { useItems } from '../lib/items-context'
@@ -32,12 +33,24 @@ export function Settings({ session }: { session: Session }) {
         </p>
         <SeedImport />
 
+        <h2>Backup</h2>
+        <p className="muted">
+          All your items, saved outfits, wear log and trips in one file (photos stay in the cloud and aren't in the file). Importing adds or updates, and
+          never deletes.
+        </p>
+        <BackupPanel />
+
+        <h2>Install</h2>
+        <p className="muted">
+          On Android, open the browser menu and choose “Add to Home screen” (or “Install app”) to use Wardrobe like an app. On a Mac in Chrome or Edge,
+          use the install icon in the address bar.
+        </p>
+
         <h2>Account</h2>
         <button className="btn" onClick={() => void supabase.auth.signOut()}>
           Sign out
         </button>
 
-        <p className="muted small">Export / import of all data comes in a later milestone.</p>
       </section>
     </main>
   )
