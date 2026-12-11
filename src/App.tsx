@@ -7,6 +7,7 @@ import { isConfigured, supabase } from './lib/supabase'
 import { Builder } from './screens/Builder'
 import { Closet } from './screens/Closet'
 import { Cull } from './screens/Cull'
+import { Gaps } from './screens/Gaps'
 import { ItemDetail } from './screens/ItemDetail'
 import { ItemForm } from './screens/ItemForm'
 import { Login } from './screens/Login'
@@ -84,6 +85,7 @@ export function AppRoutes({ session }: { session: Session }) {
       <Routes>
         <Route path="/" element={<Closet />} />
         <Route path="/cull" element={<Cull />} />
+        <Route path="/gaps" element={<Gaps />} />
         <Route path="/outfits" element={<Builder />} />
         <Route path="/today" element={<Today />} />
         <Route path="/add" element={<ItemForm key="add" />} />

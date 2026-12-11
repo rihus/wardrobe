@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Chips } from '../components/Chips'
 import { Photo } from '../components/Photo'
 import { CATEGORY_HINTS, guessPhotoColors, typeInfo } from '../lib/guess'
@@ -95,7 +95,10 @@ export function ItemForm() {
   const navigate = useNavigate()
   const existing = id ? getItem(id) : undefined
 
-  const [d, setD] = useState<Draft>(() => (existing ? fromItem(existing) : blank))
+  const [params] = useSearchParams()
+  // /add?status=wishlist (from Gaps) starts a wishlist item.
+  const startStatus = STATUSES.find((x) => x === params.get('status')) ?? blank.status
+  const [d, setD] = useState<Draft>(() => (existing ? fromItem(existing) : { ...blank, status: startStatus }))
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)

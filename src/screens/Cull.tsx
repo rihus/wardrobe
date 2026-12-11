@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Chips } from '../components/Chips'
 import { Photo } from '../components/Photo'
@@ -6,6 +6,7 @@ import { SubNav } from '../components/SubNav'
 import { cullQueue, type CullMode } from '../lib/cull'
 import { useItems } from '../lib/items-context'
 import { dayLabel, plural } from '../lib/labels'
+import { closetReach } from '../lib/reach'
 import type { Status } from '../lib/vocab'
 import { CATEGORY_LABELS, FORMALITY_LABELS, STATUS_LABELS } from '../lib/vocab'
 
@@ -26,6 +27,26 @@ export function Cull() {
   const [fixNote, setFixNote] = useState<string | null>(null) // asking what the tailor should fix
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // Outfit reach helps decide (low = rarely fits in): counted as if every
+  // piece were kept, so deciding doesn't change it and it isn't recounted.
+  const [reach, setReach] = useState<Map<string, number> | null>(null)
+  const closetKey = items
+    .filter((i) => i.status !== 'wishlist')
+    .map((i) => i.id)
+    .join()
+  const itemsRef = useRef(items)
+  useEffect(() => {
+    itemsRef.current = items
+  }, [items])
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const closet = itemsRef.current.filter((i) => i.status !== 'wishlist').map((i) => ({ ...i, status: 'keep' as const, in_laundry: false }))
+      setReach(closetReach(closet).total)
+    }, 30)
+    return () => clearTimeout(t)
+  }, [closetKey])
+  const maxReach = reach ? Math.max(1, ...reach.values()) : 1
 
   const ids = useMemo(() => queue ?? cullQueue(items, mode).map((i) => i.id), [queue, items, mode])
   const start = (m: CullMode) => {
@@ -139,6 +160,17 @@ export function Cull() {
               <b>{item.wear_count ? `Worn ${plural(item.wear_count, 'time')}` : 'Never logged as worn'}</b>
               {item.last_worn_at && <span className="muted"> · last {dayLabel(item.last_worn_at)}</span>}
             </p>
+            {reach && (
+              <div className="stack cull__reach">
+                <span className="small">
+                  Fits in <b>{plural(reach.get(item.id) ?? 0, 'combination')}</b>
+                  <span className="muted"> {(reach.get(item.id) ?? 0) >= maxReach * 0.6 ? '· a core piece' : (reach.get(item.id) ?? 0) <= maxReach * 0.1 ? '· rarely fits in' : ''}</span>
+                </span>
+                <span className="bar">
+                  <span style={{ width: `${(100 * (reach.get(item.id) ?? 0)) / maxReach}%` }} />
+                </span>
+              </div>
+            )}
             {item.fit_notes && <p className="small">Fit: {item.fit_notes}</p>}
             {item.condition_notes && <p className="small">Condition: {item.condition_notes}</p>}
 

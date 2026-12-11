@@ -356,6 +356,15 @@ describe('scoring', () => {
     expect(pts(os[0], 'contrast')).toBe(1)
   })
 
+  it('a smart coat earns a point over a conference or dinner outfit, a puffer does not', () => {
+    const puffer = mk({ name: 'puffer', category: 'outerwear', formality: 1, warmth: 'warm' })
+    const overcoat = mk({ name: 'overcoat', category: 'outerwear', color_primary: 'charcoal', formality: 4, warmth: 'warm' })
+    const best = (occasion: Context['occasion']) => rankOutfits([...BASE, puffer, overcoat], ctx({ occasion, tempHighF: 40 }))[0]
+    expect(best('conference').slots.outerwear?.name).toBe('overcoat')
+    expect(best('conference').parts.map((p) => p.label)).toContain('Smart coat for the occasion')
+    expect(best('office').parts.map((p) => p.label)).not.toContain('Smart coat for the occasion')
+  })
+
   it('worn-looking items cost a point when impressions matter', () => {
     const scuffed = mk({ name: 'scuffed derby', category: 'shoes', color_primary: 'brown', condition_notes: 'Scuffed toes' })
     const date = rankOutfits([...BASE, scuffed], ctx({ occasion: 'date' }))
@@ -418,6 +427,43 @@ describe('with the seed closet', () => {
     expect(used.has('Charcoal textured peak-lapel jacket')).toBe(false) // tailor
     expect(used.has('White dress shirt')).toBe(false) // donate
     expect(used.has('Navy blazer (to buy)')).toBe(false) // wishlist
+  })
+
+  it('ranking (best few per top + bottom pair) finds the same best outfits as trying every outfit', () => {
+    for (const occasion of ['conference', 'date', 'dinner', 'office', 'casual', 'travel'] as const)
+      for (const [tempHighF, tempLowF, rain] of [
+        [62, 55, false],
+        [40, 30, false],
+        [55, 45, true],
+      ] as const) {
+        const c = ctx({ occasion, tempHighF, tempLowF, rain, firstDay: true })
+        const all = validOutfits(seed, c)
+        const ranked = rankOutfits(seed, c)
+        const label = `${occasion} ${tempHighF} ${rain}`
+        const keys = new Set(all.map((o) => o.key))
+        expect(ranked.every((o) => keys.has(o.key)), label).toBe(true)
+        expect(ranked[0]?.score, label).toBe(Math.max(...all.map((o) => o.score)))
+        // Every top + bottom pair that makes an outfit is represented, with its best score.
+        const bestByPair = new Map<string, number>()
+        for (const o of all) {
+          const k = `${o.slots.top!.id}|${o.slots.bottom!.id}`
+          bestByPair.set(k, Math.max(bestByPair.get(k) ?? -99, o.score))
+        }
+        const rankedBest = new Map<string, number>()
+        for (const o of ranked) {
+          const k = `${o.slots.top!.id}|${o.slots.bottom!.id}`
+          rankedBest.set(k, Math.max(rankedBest.get(k) ?? -99, o.score))
+        }
+        expect(rankedBest, label).toEqual(bestByPair)
+      }
+  })
+
+  it('stays fast on a closet three times the size', () => {
+    const big = [0, 1, 2].flatMap((k) => seed.map((i) => ({ ...i, id: `${i.id}#${k}`, status: i.status === 'undecided' ? 'keep' : i.status })))
+    const t = performance.now()
+    for (const occasion of ['conference', 'date', 'dinner', 'office', 'casual', 'travel'] as const)
+      for (const tempHighF of [62, 40]) expect(rankOutfits(big, ctx({ occasion, tempHighF, tempLowF: tempHighF - 10, firstDay: true })).length).toBeGreaterThan(0)
+    expect(performance.now() - t).toBeLessThan(3000)
   })
 
   it('candidate lists are small enough to enumerate', () => {

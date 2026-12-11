@@ -48,6 +48,8 @@
 //   or dark over light), which reads sharper than one flat tone.
 // - −1 per item whose condition notes say it looks worn (scuffed, stained,
 //   creased…) on the occasions where first impressions count.
+// - +1 for a smart coat (an overcoat or trench, formality 3+) over a
+//   conference or dinner outfit: a puffer over a blazer reads casual.
 
 import type { Item } from './types'
 import { NEUTRALS, type Color } from './vocab'
@@ -283,7 +285,7 @@ export function candidatesBySlot<T extends EngineItem>(items: readonly T[], ctx:
 // Combination rules
 // ---------------------------------------------------------------------------
 
-type Partial7<T> = Partial<Record<Slot, T>>
+export type Partial7<T> = Partial<Record<Slot, T>>
 
 /**
  * Rules over the whole combination (2, 3, 4, 5, 6, 9). Checked as slots are
@@ -346,6 +348,7 @@ export function scoreOutfit(o: Partial7<EngineItem>, ctx: Context): ScorePart[] 
 
   // Rule 8: outerwear preferred in rain.
   if (ctx.rain && o.outerwear) parts.push({ label: 'Coat for the rain', points: 1 })
+  if (o.outerwear && o.outerwear.formality >= 3 && occ.min >= 3) parts.push({ label: 'Smart coat for the occasion', points: 1 })
 
   // Recently worn: only what touches skin (the top) and the layer over it count.
   const ago = (i: EngineItem | undefined) => {
@@ -366,55 +369,171 @@ export function scoreOutfit(o: Partial7<EngineItem>, ctx: Context): ScorePart[] 
 // Search
 // ---------------------------------------------------------------------------
 
-// Fill order: required slots first, then the ones most likely to be pruned.
+// Fill order for the full enumeration: required slots first, then the ones most
+// likely to be pruned.
 const FILL_ORDER: Slot[] = ['top', 'bottom', 'shoes', 'belt', 'mid', 'jacket', 'outerwear']
+/** Fill order once top and bottom are chosen: the slots that decide the score go first. */
+export const REST_SLOTS: Slot[] = ['jacket', 'mid', 'shoes', 'belt', 'outerwear']
 
-/** Every outfit that passes the hard rules (and includes all locked items), unsorted. */
-export function validOutfits<T extends EngineItem>(items: readonly T[], ctx: Context): Outfit<T>[] {
-  const { bySlot, optional } = candidatesBySlot(items, ctx)
-  const locked = ctx.locked ?? []
-  const out: Outfit<T>[] = []
-  const cur: Partial7<T> = {}
-  const used = new Set<string>()
+/**
+ * A locked item that fits only one slot is the only candidate for that slot
+ * (and the slot is no longer optional), which keeps searches with locks small.
+ * A sweater (top or mid) is left to the final check.
+ */
+export function applyLocks<T extends EngineItem>(c: Candidates<T>, locked: readonly string[] = []): Candidates<T> {
+  if (!locked.length) return c
+  const bySlot = { ...c.bySlot }
+  const optional = { ...c.optional }
+  for (const id of locked) {
+    const slots = SLOTS.filter((s) => c.bySlot[s].some((i) => i.id === id))
+    if (slots.length !== 1) continue
+    const s = slots[0]
+    bySlot[s] = c.bySlot[s].filter((i) => i.id === id)
+    optional[s] = false
+  }
+  return { bySlot, optional }
+}
 
-  const visit = (k: number) => {
-    if (k === FILL_ORDER.length) {
-      if (locked.some((id) => !used.has(id))) return
+/**
+ * Depth-first search over `order`, starting from the slots already in `cur`
+ * (their ids in `used`), checking the combination rules as slots are filled.
+ * `visit` gets each complete outfit and returns true to stop the search;
+ * `prune(cur, k)` may skip everything below depth k. Returns true if stopped.
+ */
+export function searchOutfits<T extends EngineItem>(
+  c: Candidates<T>,
+  order: readonly Slot[],
+  cur: Partial7<T>,
+  used: Set<string>,
+  locked: readonly string[],
+  visit: (slots: Partial7<T>) => boolean | void,
+  prune?: (cur: Partial7<T>, k: number) => boolean,
+): boolean {
+  const go = (k: number): boolean => {
+    if (prune?.(cur, k)) return false
+    if (k === order.length) {
+      if (locked.some((id) => !used.has(id))) return false
       // Style: a blazer brings a belt.
-      if (cur.jacket && !cur.belt && bySlot.belt.length) return
-      const slots = { ...cur }
-      const its = SLOTS.flatMap((s) => (slots[s] ? [slots[s]] : []))
-      const parts = scoreOutfit(slots, ctx)
-      out.push({
-        slots,
-        items: its,
-        key: its
-          .map((i) => i.id)
-          .sort()
-          .join('+'),
-        score: parts.reduce((n, p) => n + p.points, 0),
-        parts,
-      })
-      return
+      if (cur.jacket && !cur.belt && c.bySlot.belt.length) return false
+      return visit({ ...cur }) === true
     }
-    const slot = FILL_ORDER[k]
-    if (optional[slot]) visit(k + 1)
-    for (const i of bySlot[slot]) {
+    const slot = order[k]
+    if (c.optional[slot] && go(k + 1)) return true
+    for (const i of c.bySlot[slot]) {
       if (used.has(i.id)) continue // a sweater can't be both top and mid
       cur[slot] = i
       used.add(i.id)
-      if (comboAllowed(cur)) visit(k + 1)
+      const stop = comboAllowed(cur) && go(k + 1)
       used.delete(i.id)
       delete cur[slot]
+      if (stop) return true
     }
+    return false
   }
-  visit(0)
+  return go(0)
+}
+
+/** Top + bottom pairs that pass the combination rules (an outfit may still be impossible). */
+export function basePairs<T extends EngineItem>(c: Candidates<T>): { top: T; bottom: T }[] {
+  const out: { top: T; bottom: T }[] = []
+  for (const top of c.bySlot.top)
+    for (const bottom of c.bySlot.bottom) if (top.id !== bottom.id && comboAllowed({ top, bottom })) out.push({ top, bottom })
   return out
 }
 
-/** Best first; ties go to the simpler outfit (fewer items), then a stable order. */
-export function rankOutfits<T extends EngineItem>(items: readonly T[], ctx: Context): Outfit<T>[] {
-  return validOutfits(items, ctx).sort((a, b) => b.score - a.score || a.items.length - b.items.length || a.key.localeCompare(b.key))
+export { comboAllowed }
+
+function toOutfit<T extends EngineItem>(slots: Partial7<T>, ctx: Context): Outfit<T> {
+  const its = SLOTS.flatMap((s) => (slots[s] ? [slots[s]] : []))
+  const parts = scoreOutfit(slots, ctx)
+  return {
+    slots,
+    items: its,
+    key: its
+      .map((i) => i.id)
+      .sort()
+      .join('+'),
+    score: parts.reduce((n, p) => n + p.points, 0),
+    parts,
+  }
+}
+
+/** Every outfit that passes the hard rules (and includes all locked items), unsorted. Grows fast with the closet: for tests and small sets. */
+export function validOutfits<T extends EngineItem>(items: readonly T[], ctx: Context): Outfit<T>[] {
+  const locked = ctx.locked ?? []
+  const c = applyLocks(candidatesBySlot(items, ctx), locked)
+  const out: Outfit<T>[] = []
+  searchOutfits(c, FILL_ORDER, {}, new Set(), locked, (slots) => {
+    out.push(toOutfit(slots, ctx))
+  })
+  return out
+}
+
+const byRank = (a: Outfit, b: Outfit) => b.score - a.score || a.items.length - b.items.length || a.key.localeCompare(b.key)
+
+/**
+ * The most a partial outfit can still score, while slots `order[k..]` are open:
+ * the bonuses not yet settled at their maximum, the penalties already earned
+ * (more items can only add penalties).
+ */
+function upperBound(cur: Partial7<EngineItem>, order: readonly Slot[], k: number, c: Candidates<EngineItem>, ctx: Context): number {
+  const done = (s: Slot) => {
+    const at = order.indexOf(s)
+    return at < 0 || at < k
+  }
+  let b = 3 + 2 // dressiness, accent color
+  if (wantsBlazer(ctx)) b += done('jacket') ? (cur.jacket ? 2 : 0) : c.bySlot.jacket.length ? 2 : 0
+  if (done('jacket') && (cur.jacket || done('mid'))) {
+    const upper = cur.jacket ?? cur.mid ?? cur.top
+    if (upper && cur.bottom && Math.abs(toneOf(upper.color_primary) - toneOf(cur.bottom.color_primary)) === 2) b += 1
+  } else b += 1
+  if (ctx.rain) b += done('outerwear') ? (cur.outerwear ? 1 : 0) : c.bySlot.outerwear.length ? 1 : 0
+  if (OCCASION_INFO[ctx.occasion].min >= 3)
+    b += done('outerwear') ? (cur.outerwear && cur.outerwear.formality >= 3 ? 1 : 0) : c.bySlot.outerwear.some((i) => i.formality >= 3) ? 1 : 0
+  for (const p of scoreOutfit(cur, ctx)) if (p.points < 0) b += p.points
+  return b
+}
+
+/**
+ * The best `keep` outfits that build on `cur` (top and bottom, maybe more),
+ * filling the open REST_SLOTS; branch and bound, best first.
+ */
+export function bestCompletions<T extends EngineItem>(c: Candidates<T>, ctx: Context, cur: Partial7<T>, keep = 1): Outfit<T>[] {
+  const order = REST_SLOTS.filter((s) => !cur[s])
+  const best: Outfit<T>[] = []
+  const used = new Set(Object.values(cur).map((i) => i!.id))
+  searchOutfits(
+    c,
+    order,
+    { ...cur },
+    used,
+    ctx.locked ?? [],
+    (slots) => {
+      const o = toOutfit(slots, ctx)
+      const at = best.findIndex((b) => byRank(o, b) < 0)
+      best.splice(at < 0 ? best.length : at, 0, o)
+      if (best.length > keep) best.pop()
+    },
+    (p, k) => best.length >= keep && upperBound(p, order, k, c as Candidates<EngineItem>, ctx) <= best[best.length - 1].score,
+  )
+  return best
+}
+
+/**
+ * Valid outfits, best first; ties go to the simpler outfit (fewer items), then a
+ * stable order. Works one top + bottom pair at a time and keeps only the best
+ * few outfits per pair (branch and bound), so it stays fast on a big closet:
+ * the three suggestions differ in top or bottom anyway, and shuffle moves on to
+ * other pairs. With one pair (top and bottom locked) it keeps more per pair.
+ */
+export function rankOutfits<T extends EngineItem>(items: readonly T[], ctx: Context, perPair?: number): Outfit<T>[] {
+  const locked = ctx.locked ?? []
+  const c = applyLocks(candidatesBySlot(items, ctx), locked)
+  const pairs = basePairs(c)
+  const keep = perPair ?? Math.max(3, Math.ceil(60 / Math.max(1, pairs.length)))
+  const out: Outfit<T>[] = []
+  for (const { top, bottom } of pairs) out.push(...bestCompletions(c, ctx, { top, bottom }, keep))
+  return out.sort(byRank)
 }
 
 /**
