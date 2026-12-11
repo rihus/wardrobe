@@ -6,53 +6,43 @@ This file records what is built, the decisions made along the way, and what to
 settle next. (This repo is public: keep personal details, emails and Supabase
 project ids out of committed files.)
 
-## Status (as of 2026-12-10)
+## Status (as of 2026-12-10, evening)
 
-- **M1 done and live** at https://rihus.github.io/wardrobe/ — schema + RLS + bucket,
-  magic-link auth, Closet, item detail, Add/Edit item, seed import. The 30 seed items
-  are imported into the real database.
-- **M2 done and live** — outfit engine + Outfits tab (builder), then (same day) the
-  re-wear change and the adding-clothes helpers: photo color guess, type hints,
-  Settings → "Add items from a file", and the `inbox/` tagging workflow. Save outfit /
-  Wear today not yet tried signed in (see follow-ups).
-- **Next: M3** — Today/wear log + Cull review. See "Start of the next session" below.
-- Later: M4 Gaps + wishlist what-if; M5 Trips +
-  packing list + PWA install polish. Settings export/import JSON (SPEC screen 8) is
-  not assigned to a milestone yet; only seed import and sign-out exist.
+All five milestones are built and live at https://rihus.github.io/wardrobe/.
 
-## Start of the next session (handover written 2026-12-10)
+- **M1** schema + RLS + bucket, magic-link auth, Closet, item detail, Add/Edit, seed
+  import (the 30 seed items are in the real database).
+- **M2** outfit engine + Outfits → Suggest (builder); re-wear change; adding-clothes
+  helpers (photo color guess, type hints, Settings → "Add items from a file", `inbox/`).
+- **M3** Outfits → Today (wear log) and Closet → Cull review.
+- **M4** Closet → Gaps (coverage, best buys / wishlist what-if, outfit reach, keep
+  matrix); engine made fast for big closets.
+- **M5** Outfits → Trips (per-day outfits + packing list, weather lookup), PWA
+  (installable, offline app shell), Settings → export/import JSON.
+- **None of the M2–M5 database writes have been tried signed in** (save outfit, wear
+  log, cull status, trips, backup import). They were checked against an in-memory
+  fake of the Supabase client only. Check them first (see below).
 
-1. **The user is cataloguing their whole closet now** (photos into `inbox/`, see
-   "Adding clothes" below), and may open the session with "tag the photos in the
-   inbox". Shopping help is **on hold** until the catalog is complete.
-2. **Gap to fix first:** many of those photos will be of the 30 items already in the
-   database (none has a photo). `planItemsImport` skips names already in the closet,
-   so it can't attach them. Make the import attach the photo to an existing item with
-   the same name when that item has no photo yet (and report it as "photo added"),
-   then tag such photos with the item's exact existing name. Add tests.
-3. Check Save outfit / Wear today signed in (the user can do it, or Claude in the
-   browser pane if the user signs in there).
-4. Then M3. Suggested shape (non-style choices; confirm briefly with the user):
-   - **Today** tab: date defaults to today (allow yesterday); log in one tap from
-     today's suggestions (reuse the builder's engine/settings) or a saved outfit, or
-     tick items by hand; list recent log entries with delete. Needs a loader for
-     saved outfits (`wardrobe_outfits` + `wardrobe_outfit_items`); writes already
-     exist in `src/lib/outfits.ts`. Reload items after a write (the trigger updates
-     `wear_count` / `last_worn_at`).
-   - **Cull review**: one item at a time, big photo, Keep / Tailor / Donate / Skip,
-     showing `wear_count` and `last_worn_at`. Queue: `undecided` first, then the rest
-     of the closet least-worn first; Skip moves on without changing anything.
-   - Where to put Cull in the UI (a tab, or a button in Closet) is open; the tab bar
-     already has 4 tabs, so Today as a tab + Cull from Closet is a sensible default.
+## Start of the next session (handover written 2026-12-10, evening)
 
-**Wishlist snapshot for later (M4 / shopping):** engine what-if on the seed closet
-(60°F and 40°F, all occasions) — navy blazer adds the most (+50% dressy outfits),
-then mid-grey wool trousers / navy chinos (+28%), dark brown chukkas (+22%), light
-blue oxford (+17%). Recommendation given: navy blazer first, and ask a tailor first
-whether the charcoal peak-lapel jacket's back can be let out (cheapest second
-jacket). Redo this after the full catalog. To find good, cheaper options Claude
-needs the user's country, sizes, budget and store preferences — ask; don't record
-them in this public repo.
+1. **Check the writes signed in** (the user signs in in the browser pane, or tries on
+   the phone): Today → log an outfit and delete it; Suggest → Save outfit (then it
+   shows in Today → Saved outfits); Cull → Keep/Tailor/Donate; Trips → save a trip,
+   plan, reopen it; Settings → Export (downloads a JSON). `wardrobe_trips` exists
+   from the init migration; no new migration was needed for M3–M5.
+2. **The user is cataloguing their whole closet** (photos into `inbox/`, see "Adding
+   clothes"). Photos of items already in the database: tag them with the item's exact
+   existing name; the import now attaches the photo to that item if it has none
+   ("will get a photo"). Shopping help is on hold until the catalog is complete;
+   after it, re-read Closet → Gaps → Best buys and explain it to the user.
+3. Small follow-ups below.
+
+**Shopping (later):** Closet → Gaps → Best buys does the what-if (see the M3–M5
+decisions for how it counts). Earlier advice to the user was "navy blazer first, and
+ask a tailor whether the charcoal peak-lapel jacket's back can be let out"; the new
+measure puts shirts and bottoms ahead. Re-read Gaps after the full catalog and explain.
+To find good, cheaper options Claude needs the user's country, sizes, budget and store
+preferences — ask; don't record them in this public repo.
 
 ## Commands
 
@@ -89,8 +79,21 @@ whole closet is loaded once into React context.
 - `src/lib/engine.ts` — the outfit engine (pure; `suggest`, `rankOutfits`, `validOutfits`,
   `pickDistinct`, `candidatesBySlot`). Its header comment lists every interpretation
   decision; tests in `engine.test.ts` cover each hard rule and the seed closet.
-  `validOutfits(items, {…, includeWishlist: true})` is the hook for M4 reach/what-if.
+  `rankOutfits` works one top + bottom pair at a time with branch and bound
+  (`bestCompletions`, `upperBound`), keeping the best few per pair; `validOutfits`
+  lists everything and is only for tests/small sets (a 90-item closet has millions
+  of outfits). If a new score part is added, add its maximum to `upperBound` too, or
+  the ranking may miss outfits (the test comparing with `validOutfits` catches it).
 - `src/lib/outfits.ts` — save outfit, log wear, undo wear (Supabase writes).
+  `src/lib/history.ts` — reads: wear log, saved outfits (with item ids), delete outfit.
+- `src/lib/prefs.ts` — the builder's last occasion/weather, kept in localStorage;
+  Suggest and Today start from it.
+- `src/lib/cull.ts` — cull queue order. `src/lib/reach.ts` — Gaps math (outfit reach,
+  `whatIf`). `src/lib/ideas.ts` — classic pieces Gaps tests as purchase ideas.
+- `src/lib/trips.ts` — trip days, `planTrip`, `packingList`, trip DB calls.
+  `src/lib/weather.ts` — Open-Meteo lookup (city + dates only).
+- `src/lib/backup.ts` + `src/components/BackupPanel.tsx` — Settings export/import JSON.
+- `src/lib/labels.ts` — occasion labels, outfit names, day labels, sub-nav paths.
 - `src/lib/guess.ts` — Add-item helpers: color guess from the photo's middle
   (nearest swatch in Lab), per-type hints + suggested formality/warmth (`TYPE_INFO`).
   Guesses never overwrite a field the person picked.
@@ -100,8 +103,13 @@ whole closet is loaded once into React context.
 - `src/screens/Builder.tsx` — Outfits tab; its settings live in the URL query.
 - `src/lib/seed.ts` — re-runnable import of `seed_items.json` (skips names already
   present). Note: the seed file is bundled into the built JS.
-- `src/screens/` — Login, Closet, ItemDetail, ItemForm, Builder, Settings. `src/App.tsx`
-  holds routes and the bottom tab bar (Closet / Outfits / Add / Settings) — add new tabs there.
+- `src/screens/` — Login, Closet, Cull, Gaps, ItemDetail, ItemForm, Builder (Suggest),
+  Today, Trips (list + edit), Settings. `src/App.tsx` holds routes and the 4-tab bar;
+  `AppRoutes` is exported so screens can be mounted without a login (see follow-ups).
+  `src/components/SubNav.tsx`: the second-level links (Closet: Items / Cull / Gaps;
+  Outfits: Suggest / Today / Trips).
+- PWA: `vite-plugin-pwa` in `vite.config.ts` (manifest, shortcuts, generateSW);
+  icons in `public/` were rendered from `favicon.svg` (a throwaway Swift script).
 - `supabase/migrations/20261210000000_wardrobe_init.sql` — the schema.
 
 ## Supabase
@@ -158,6 +166,35 @@ the recently-worn penalty (−2 last 2 days, −1 3–5 days), a mid layer −1 
 "share at most 2 items" rule, so locking the pants gives three different shirts.
 All of it is in the header of `src/lib/engine.ts`.
 
+**M3–M5 decisions (2026-12-10):** the user chose: push each finished milestone (it
+deploys); keep the 4-tab bar and reach new screens through sub-links (Closet → Items /
+Cull / Gaps, Outfits → Suggest / Today / Trips); trip weather is typed, with an
+optional "Fill from forecast" (Open-Meteo, free, no key; sends only the city name and
+dates; beyond ~15 days it uses last year's weather on the same dates).
+Claude's calls, made on that basis:
+- Today: any past date (not future); log from today's suggestions (weather from the
+  builder's last settings), a saved outfit, or by ticking items (wishlist excluded).
+- Cull: queue = undecided least-worn first, then keep + tailor least-worn first;
+  donate and wishlist are skipped; the queue is frozen once you start; Tailor asks
+  what to fix (saved to fit notes). Shows outfit reach (counted as if all kept).
+- Gaps "an outfit" = a top + bottom pair that makes at least one valid outfit, for
+  one occasion and weather (6 occasions × mild 62°F / cold 40°F). Reach = pairs an
+  item can be worn in. Best buys = **good outfits gained**: pairs whose best score
+  reaches the closet's current best for that context minus 1, new or lifted. Plain
+  counts favored any extra shirt and duplicates (a second brown belt was "+100%").
+  On the seed closet this ranks shirts and bottoms first and the navy blazer low
+  (the cream blazer already covers dressy days, and jackets are re-worn freely),
+  which supersedes the earlier "navy blazer first" advice; redo after the catalog.
+- Engine additions: +1 smart coat (outerwear formality ≥3) for conference/dinner;
+  `ctx.packed` (+1 per packed item except the top) for trips.
+- Trips: first/last day default to travel, middle days to casual ("Days in between"
+  sets them all); a conference day is a "first day" (blazer preferred) when the day
+  before wasn't a conference; planning ignores past wear and the laundry; packing
+  list wears the heaviest shoes, bulkiest jacket and warmest coat on the way when
+  they still pass the rules; tick boxes for packing live in localStorage.
+- Backup: export strips user_id; import upserts by id (items, outfits, outfit items,
+  wear log, trips), never deletes; photos are not in the file.
+
 **Working style:** the user wants Claude to make style and buying judgments itself
 (what pairs well, which purchase helps most) and to explain them simply; ask only
 about non-style things (data, money, sizes, deploys, scope).
@@ -173,17 +210,22 @@ The user is unsure about colors and types, so Claude does the tagging:
    tells the user in plain words what it chose, flagging anything uncertain.
 3. The user imports on the Mac: Settings → Add items from a file → select all files
    in `inbox/`. Afterwards Claude moves the imported photos to `inbox/done/`.
+   An entry whose name matches an item already in the closet only attaches its photo
+   (if that item has none); `{ "name", "photo" }` is enough for those.
 The in-app helpers (color guess, type hints) cover one-off adds on the phone.
 
 ## Known small follow-ups
 
 - Deploy workflow uses `actions/*@v4`, which GitHub warns target Node 20 (deprecated);
   bump to the current major versions next time the workflow changes.
-- Build warns the JS chunk is ~510 kB (supabase-js + router); fine for now.
-- M2's Save outfit / Wear today were not exercised against the real database (no
-  sign-in during the session); check them once signed in. Saved outfits aren't shown
-  anywhere yet — M3's Today screen should list them.
-- Verifying signed-in screens without a login: the M1 session mounted screens in a
-  throwaway page with a fake `ItemsContext` value built from the seed items, then
-  deleted it. Reuse that trick rather than adding a mock mode to the app. If another
-  session's Vite holds port 5173, run a second one with `--port 5174 --bypass-lock`.
+- Build warns the JS chunk is ~580 kB (supabase-js + router); fine for now (cached by
+  the service worker).
+- Photos aren't cached offline (signed URLs change hourly); only the app shell is.
+- Gaps/Cull count reach on the main thread (~0.2 s at 90 items on a Mac, ~1 s at 150);
+  move to a Web Worker if it feels slow on the phone with the full closet.
+- Verifying signed-in screens without a login: mount `AppRoutes` in a throwaway
+  `harness.html` + `src/harness.tsx` (keep them out of git via `.git/info/exclude`)
+  with `ItemsProvider` and `supabase.from` replaced by an in-memory fake built from
+  the seed items. The M3–M5 session did this and deleted the files after; rebuild it
+  the same way rather than adding a mock mode to the app. If another session's Vite
+  holds port 5173, run a second one with `--port 5174 --bypass-lock`.
